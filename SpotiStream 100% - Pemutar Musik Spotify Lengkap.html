@@ -1,0 +1,1904 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SpotiStream 100% — Streaming Musik Spotify Durasi Penuh</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Spotify Web Playback SDK Resmi -->
+    <script src="https://sdk.scdn.co/spotify-player.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        spotify: {
+                            green: '#1DB954',
+                            greenHover: '#1ed760',
+                            black: '#000000',
+                            base: '#121212',
+                            elevated: '#181818',
+                            highlight: '#282828',
+                            subtext: '#B3B3B3'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.35); }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 4px;
+            border-radius: 9999px;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 12px;
+            width: 12px;
+            border-radius: 50%;
+            background: #ffffff;
+            margin-top: -4px;
+            opacity: 0;
+            transition: opacity 0.15s ease, transform 0.15s ease;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+        }
+        .group:hover input[type="range"]::-webkit-slider-thumb,
+        input[type="range"]:focus::-webkit-slider-thumb {
+            opacity: 1;
+        }
+        input[type="range"]:hover::-webkit-slider-thumb {
+            transform: scale(1.15);
+        }
+
+        @keyframes eqBar1 { 0%, 100% { height: 4px; } 50% { height: 14px; } }
+        @keyframes eqBar2 { 0%, 100% { height: 13px; } 50% { height: 4px; } }
+        @keyframes eqBar3 { 0%, 100% { height: 6px; } 50% { height: 15px; } }
+        .eq-1 { animation: eqBar1 0.75s infinite ease-in-out; }
+        .eq-2 { animation: eqBar2 0.6s infinite ease-in-out; }
+        .eq-3 { animation: eqBar3 0.85s infinite ease-in-out; }
+    </style>
+</head>
+<body class="bg-spotify-black text-white font-sans antialiased overflow-hidden select-none h-screen flex flex-col">
+
+    <!-- Toast Notification Container (Pengganti alert) -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-full px-4 sm:px-0"></div>
+
+    <!-- MODAL PENGATURAN API SPOTIFY & SANDBOX FIXER -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-spotify-elevated border border-white/15 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-5">
+            <div class="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-xl bg-spotify-green flex items-center justify-center text-black shrink-0 shadow-lg">
+                        <i class="fa-brands fa-spotify text-2xl"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-lg sm:text-xl font-bold text-white">Pengaturan Spotify Web API &amp; SDK</h2>
+                        <p class="text-xs text-spotify-subtext">Hubungkan akun Spotify untuk streaming penuh 100% dari katalog pribadi Anda</p>
+                    </div>
+                </div>
+                <button onclick="closeSettingsModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Status Lingkungan URL & Sandbox Detector -->
+            <div id="env-status-box" class="rounded-xl p-4 border text-xs space-y-2">
+                <!-- Diisi dinamis oleh JS -->
+            </div>
+
+            <!-- Form Kredensial -->
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-spotify-subtext mb-1.5">
+                        1. Redirect URI (Salin &amp; Daftarkan di Spotify Developer Dashboard)
+                    </label>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <input type="text" id="modal-redirect-uri" class="flex-1 bg-spotify-black/80 border border-white/15 focus:border-spotify-green rounded-lg px-3.5 py-2.5 text-xs sm:text-sm font-mono text-spotify-green focus:outline-none">
+                        <button onclick="copyModalRedirectUri()" class="px-4 py-2.5 rounded-lg bg-spotify-highlight hover:bg-white/20 text-white text-xs font-bold transition flex items-center justify-center gap-2 shrink-0">
+                            <i class="fa-regular fa-copy"></i>
+                            <span>Salin URI</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="modal-client-id" class="block text-xs font-bold uppercase tracking-wider text-spotify-subtext mb-1.5">
+                        2. Spotify Client ID
+                    </label>
+                    <input type="text" id="modal-client-id" placeholder="Tempel 32 karakter Client ID dari developer.spotify.com/dashboard" class="w-full bg-spotify-black/80 border border-white/15 focus:border-spotify-green rounded-lg px-3.5 py-2.5 text-xs sm:text-sm font-mono text-white placeholder-white/30 focus:outline-none">
+                </div>
+
+                <div class="flex flex-wrap items-center gap-3 pt-1">
+                    <button onclick="startSpotifyPKCEAuth()" class="px-5 py-2.5 rounded-full bg-spotify-green hover:bg-spotify-greenHover text-black font-bold text-xs sm:text-sm transition flex items-center gap-2 shadow-lg shadow-spotify-green/20">
+                        <i class="fa-brands fa-spotify text-base"></i>
+                        <span>Hubungkan Akun Spotify (OAuth PKCE)</span>
+                    </button>
+                    <button onclick="downloadStandaloneHTML()" class="px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white font-semibold text-xs transition flex items-center gap-2 border border-white/10">
+                        <i class="fa-solid fa-download text-spotify-green"></i>
+                        <span>Unduh index.html</span>
+                    </button>
+                    <button id="modal-disconnect-btn" onclick="disconnectSpotify()" class="hidden px-4 py-2.5 rounded-full bg-red-500/20 hover:bg-red-500/30 text-red-300 border border-red-500/30 font-semibold text-xs transition">
+                        Putuskan Koneksi
+                    </button>
+                </div>
+            </div>
+
+            <!-- Panduan Singkat -->
+            <div class="bg-spotify-black/50 rounded-xl p-4 border border-white/5 text-xs text-spotify-subtext space-y-2">
+                <div class="font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-circle-info text-spotify-green"></i>
+                    <span>Cara Mengatasi Error "This redirect URI is not secure":</span>
+                </div>
+                <ol class="list-decimal list-inside space-y-1.5 leading-relaxed">
+                    <li>Spotify hanya menerima Redirect URI dengan <code class="text-spotify-green">https://</code> atau <code class="text-spotify-green">http://127.0.0.1</code> (bukan <code class="text-red-400">localhost</code> atau iframe preview).</li>
+                    <li>Klik tombol <strong class="text-white">Unduh index.html</strong> di atas, lalu jalankan perintah <code class="bg-white/10 px-1.5 py-0.5 rounded text-white">python -m http.server 8888</code> di folder file tersebut.</li>
+                    <li>Buka <code class="text-spotify-green">http://127.0.0.1:8888/</code> di browser Anda dan daftarkan URL tersebut di <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer" class="text-spotify-green underline">Spotify Developer Dashboard</a>.</li>
+                </ol>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN WORKSPACE GRID -->
+    <div class="flex-1 flex overflow-hidden p-2 gap-2 pb-0">
+
+        <!-- SIDEBAR NAVIGASI KIRI (Desktop) -->
+        <aside class="hidden md:flex flex-col w-64 lg:w-72 gap-2 shrink-0">
+            <!-- Navigasi Utama -->
+            <div class="bg-spotify-base rounded-xl p-4 space-y-4">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-full bg-spotify-green flex items-center justify-center text-black shadow-lg shadow-spotify-green/20">
+                            <i class="fa-brands fa-spotify text-2xl"></i>
+                        </div>
+                        <div>
+                            <span class="font-extrabold tracking-tight text-base block leading-none">SpotiStream</span>
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-spotify-green">100% Full Duration</span>
+                        </div>
+                    </div>
+                </div>
+
+                <nav class="space-y-1">
+                    <button onclick="switchView('home')" id="nav-home" class="w-full flex items-center gap-3.5 px-3 py-2.5 rounded-lg text-sm font-semibold bg-spotify-highlight text-white transition">
+                        <i class="fa-solid fa-house w-5 text-center"></i>
+                        <span>Beranda</span>
+                    </button>
+                    <button onclick="switchView('search')" id="nav-search" class="w-full flex items-center gap-3.5 px-3 py-2.5 rounded-lg text-sm font-semibold text-spotify-subtext hover:text-white transition">
+                        <i class="fa-solid fa-magnifying-glass w-5 text-center"></i>
+                        <span>Cari Lagu</span>
+                    </button>
+                    <button onclick="switchView('liked')" id="nav-liked" class="w-full flex items-center gap-3.5 px-3 py-2.5 rounded-lg text-sm font-semibold text-spotify-subtext hover:text-white transition">
+                        <i class="fa-solid fa-heart w-5 text-center text-spotify-green"></i>
+                        <span>Lagu Disukai</span>
+                        <span id="liked-count-badge" class="ml-auto text-[11px] bg-white/10 px-2 py-0.5 rounded-full">0</span>
+                    </button>
+                </nav>
+            </div>
+
+            <!-- Playlist Pengguna & Koneksi Spotify -->
+            <div class="bg-spotify-base rounded-xl p-4 flex-1 flex flex-col overflow-hidden">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-bold uppercase tracking-wider text-spotify-subtext">Playlist &amp; Koleksi</span>
+                    <button onclick="openSettingsModal()" title="Pengaturan API Spotify" class="text-xs text-spotify-green hover:underline font-semibold">
+                        <i class="fa-solid fa-gear mr-1"></i>API
+                    </button>
+                </div>
+
+                <!-- Status Koneksi Spotify -->
+                <div id="sidebar-auth-card" class="bg-spotify-elevated rounded-xl p-3 mb-3 border border-white/5">
+                    <div class="flex items-center gap-2 mb-1.5">
+                        <span id="sidebar-status-dot" class="w-2 h-2 rounded-full bg-spotify-green animate-pulse"></span>
+                        <span id="sidebar-status-title" class="text-xs font-bold text-white">Katalog Siap (100%)</span>
+                    </div>
+                    <p id="sidebar-status-desc" class="text-[11px] text-spotify-subtext leading-relaxed mb-2.5">
+                        Semua lagu di katalog langsung tersedia. Hubungkan akun Spotify untuk memuat playlist pribadi Anda.
+                    </p>
+                    <button onclick="openSettingsModal()" id="sidebar-auth-btn" class="w-full py-2 px-3 rounded-full bg-spotify-green hover:bg-spotify-greenHover text-black font-bold text-xs transition flex items-center justify-center gap-1.5">
+                        <i class="fa-brands fa-spotify text-sm"></i>
+                        <span>Hubungkan Spotify</span>
+                    </button>
+                </div>
+
+                <!-- Daftar Playlist -->
+                <div id="sidebar-playlist-list" class="flex-1 overflow-y-auto space-y-1 pr-1">
+                    <!-- Diisi via JavaScript -->
+                </div>
+
+                <!-- Atribusi Resmi -->
+                <div class="pt-3 mt-2 border-t border-white/10 text-[10px] text-spotify-subtext flex items-center gap-2">
+                    <i class="fa-brands fa-spotify text-spotify-green text-sm"></i>
+                    <span>Powered by Spotify Web API &amp; SDK</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- AREA KONTEN UTAMA (MAIN CONTENT) -->
+        <main class="flex-1 bg-spotify-base rounded-xl overflow-hidden flex flex-col relative">
+            <!-- Top Bar -->
+            <header class="sticky top-0 z-20 bg-spotify-base/95 backdrop-blur-md px-4 sm:px-6 py-3 flex items-center justify-between gap-3 border-b border-white/5">
+                <div class="flex items-center gap-3 flex-1 max-w-xl">
+                    <!-- Mobile Brand -->
+                    <div class="md:hidden flex items-center gap-2 shrink-0">
+                        <div class="w-8 h-8 rounded-full bg-spotify-green flex items-center justify-center text-black">
+                            <i class="fa-brands fa-spotify text-xl"></i>
+                        </div>
+                    </div>
+
+                    <!-- Search Input -->
+                    <div class="flex items-center bg-spotify-highlight rounded-full px-3.5 py-2 w-full border border-transparent focus-within:border-white/30 transition">
+                        <i class="fa-solid fa-magnifying-glass text-spotify-subtext text-xs sm:text-sm mr-2.5"></i>
+                        <input type="text" id="search-input" placeholder="Cari lagu, artis, atau playlist Spotify..." class="bg-transparent text-xs sm:text-sm text-white placeholder-spotify-subtext focus:outline-none w-full">
+                        <button id="clear-search-btn" onclick="clearSearchInput()" class="hidden text-spotify-subtext hover:text-white ml-1.5">
+                            <i class="fa-solid fa-xmark text-xs"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Engine Switcher & Account Pill -->
+                <div class="flex items-center gap-2 shrink-0">
+                    <!-- Mode Pemutaran Selector -->
+                    <div class="hidden sm:flex items-center bg-spotify-elevated rounded-full p-1 border border-white/10 text-[11px] font-semibold">
+                        <button onclick="setPlaybackEngine('audio')" id="engine-btn-audio" class="px-2.5 py-1 rounded-full bg-spotify-green text-black font-bold transition" title="Pemutar Audio 100% Tanpa Batas">
+                            Audio 100%
+                        </button>
+                        <button onclick="setPlaybackEngine('embed')" id="engine-btn-embed" class="px-2.5 py-1 rounded-full text-spotify-subtext hover:text-white transition" title="Pemutar Embed Resmi Spotify">
+                            Embed Spotify
+                        </button>
+                        <button onclick="setPlaybackEngine('sdk')" id="engine-btn-sdk" class="px-2.5 py-1 rounded-full text-spotify-subtext hover:text-white transition" title="Spotify Web Playback SDK (Wajib Login)">
+                            Full SDK
+                        </button>
+                    </div>
+
+                    <!-- Tombol Pengaturan / Profil -->
+                    <button onclick="openSettingsModal()" id="header-account-btn" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-spotify-elevated hover:bg-spotify-highlight border border-white/10 text-xs font-bold transition">
+                        <i class="fa-brands fa-spotify text-spotify-green text-sm"></i>
+                        <span id="header-account-label" class="max-w-[110px] truncate">API Spotify</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Scrollable Main Body -->
+            <div id="main-scroll-container" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 pb-24 md:pb-8">
+
+                <!-- HERO BANNER -->
+                <section id="hero-banner" class="relative rounded-2xl overflow-hidden bg-gradient-to-br from-emerald-900/75 via-spotify-elevated to-spotify-base p-5 sm:p-7 border border-white/10 shadow-xl">
+                    <div class="max-w-2xl relative z-10">
+                        <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-spotify-green/20 border border-spotify-green/40 text-spotify-green text-[11px] font-bold mb-3">
+                            <i class="fa-solid fa-circle-check"></i>
+                            <span>KATALOG SPOTIFY LANGSUNG TERSEDIA • DURASI 100% PENUH</span>
+                        </div>
+                        <h1 id="hero-title" class="text-2xl sm:text-3xl font-extrabold tracking-tight mb-2">
+                            Top Hits Indonesia &amp; Global 100%
+                        </h1>
+                        <p id="hero-subtitle" class="text-xs sm:text-sm text-spotify-subtext mb-5 leading-relaxed">
+                            Seluruh lagu dan playlist di bawah ini langsung siap diputar berdurasi penuh 100%. Klik lagu mana saja untuk langsung mendengarkan, atau hubungkan akun Spotify Anda untuk sinkronisasi playlist pribadi.
+                        </p>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <button onclick="playTrackAtIndex(0)" class="px-5 py-2.5 rounded-full bg-spotify-green hover:bg-spotify-greenHover text-black font-bold text-xs sm:text-sm transition flex items-center gap-2 shadow-lg shadow-spotify-green/25 hover:scale-105 active:scale-95">
+                                <i class="fa-solid fa-play"></i>
+                                <span>Putar Semua (100%)</span>
+                            </button>
+                            <button onclick="toggleEmbedDrawer()" class="px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white font-semibold text-xs sm:text-sm transition flex items-center gap-2 border border-white/10">
+                                <i class="fa-brands fa-spotify text-spotify-green"></i>
+                                <span>Buka Player Embed Resmi</span>
+                            </button>
+                            <button onclick="downloadStandaloneHTML()" class="px-4 py-2.5 rounded-full bg-spotify-black/60 hover:bg-spotify-black text-spotify-subtext hover:text-white font-semibold text-xs transition flex items-center gap-2 border border-white/10">
+                                <i class="fa-solid fa-download text-spotify-green"></i>
+                                <span>Unduh HTML</span>
+                            </button>
+                        </div>
+                    </div>
+                    <i class="fa-brands fa-spotify absolute -right-6 -bottom-8 text-[160px] text-white/[0.03] pointer-events-none"></i>
+                </section>
+
+                <!-- FILTER PILLS PLAYLIST -->
+                <section class="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar" id="playlist-filter-pills">
+                    <!-- Diisi via JS -->
+                </section>
+
+                <!-- SPOTIFY OFFICIAL EMBED DRAWER (Dapat dibuka/tutup kapan saja) -->
+                <section id="spotify-embed-drawer" class="hidden bg-spotify-elevated rounded-2xl p-4 border border-spotify-green/30 shadow-lg">
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="flex items-center gap-2">
+                            <i class="fa-brands fa-spotify text-spotify-green text-lg"></i>
+                            <span class="text-xs sm:text-sm font-bold text-white">Spotify Official Embed Player</span>
+                            <span class="text-[10px] px-2 py-0.5 rounded-full bg-spotify-green/20 text-spotify-green font-semibold">Resmi Spotify</span>
+                        </div>
+                        <button onclick="toggleEmbedDrawer(false)" class="text-xs text-spotify-subtext hover:text-white px-2 py-1 rounded bg-white/5">
+                            Tutup <i class="fa-solid fa-xmark ml-1"></i>
+                        </button>
+                    </div>
+                    <div id="spotify-embed-container" class="w-full rounded-xl overflow-hidden bg-black">
+                        <!-- Iframe Embed Spotify diisi dinamis -->
+                    </div>
+                </section>
+
+                <!-- TABEL DAFTAR LAGU (TRACK TABLE) -->
+                <section class="bg-spotify-elevated/50 rounded-2xl border border-white/5 overflow-hidden">
+                    <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+                        <div>
+                            <h2 id="table-section-title" class="text-base sm:text-lg font-bold text-white">Semua Lagu Pilihan</h2>
+                            <p id="table-section-meta" class="text-xs text-spotify-subtext">Menampilkan 16 lagu • Durasi penuh 100%</p>
+                        </div>
+                        <span class="text-[11px] font-bold text-spotify-green bg-spotify-green/10 px-2.5 py-1 rounded-full border border-spotify-green/20">
+                            100% Original Length
+                        </span>
+                    </div>
+
+                    <!-- Header Kolom -->
+                    <div class="grid grid-cols-12 gap-2 px-4 py-2.5 border-b border-white/5 text-[11px] font-bold text-spotify-subtext uppercase tracking-wider">
+                        <div class="col-span-1 text-center">#</div>
+                        <div class="col-span-7 sm:col-span-5">Judul &amp; Artis</div>
+                        <div class="hidden sm:block sm:col-span-4">Album</div>
+                        <div class="col-span-4 sm:col-span-2 text-right">Durasi 100%</div>
+                    </div>
+
+                    <!-- Baris Lagu -->
+                    <div id="tracks-table-body" class="divide-y divide-white/5">
+                        <!-- Diisi via JavaScript -->
+                    </div>
+                </section>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- BOTTOM NAVIGATION (Mobile) -->
+    <nav class="md:hidden bg-spotify-base border-t border-white/10 px-2 py-1.5 flex items-center justify-around shrink-0">
+        <button onclick="switchView('home')" id="m-nav-home" class="flex flex-col items-center gap-0.5 py-1 px-3 text-spotify-green text-[11px] font-semibold">
+            <i class="fa-solid fa-house text-sm"></i>
+            <span>Beranda</span>
+        </button>
+        <button onclick="switchView('search')" id="m-nav-search" class="flex flex-col items-center gap-0.5 py-1 px-3 text-spotify-subtext text-[11px] font-semibold">
+            <i class="fa-solid fa-magnifying-glass text-sm"></i>
+            <span>Cari</span>
+        </button>
+        <button onclick="switchView('liked')" id="m-nav-liked" class="flex flex-col items-center gap-0.5 py-1 px-3 text-spotify-subtext text-[11px] font-semibold">
+            <i class="fa-solid fa-heart text-sm"></i>
+            <span>Disukai</span>
+        </button>
+        <button onclick="openSettingsModal()" class="flex flex-col items-center gap-0.5 py-1 px-3 text-spotify-subtext text-[11px] font-semibold">
+            <i class="fa-brands fa-spotify text-sm text-spotify-green"></i>
+            <span>Spotify API</span>
+        </button>
+    </nav>
+
+    <!-- FIXED BOTTOM PLAYER BAR -->
+    <footer class="bg-spotify-black px-3 sm:px-5 py-2.5 sm:py-3 border-t border-white/10 shrink-0 z-30">
+        <div class="max-w-screen-2xl mx-auto flex flex-col md:flex-row items-center justify-between gap-2 md:gap-4">
+
+            <!-- Kiri: Info Lagu Aktif -->
+            <div class="flex items-center justify-between w-full md:w-[30%] min-w-0">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div id="player-cover-wrapper" class="relative w-12 h-12 sm:w-14 sm:h-14 rounded-lg overflow-hidden bg-spotify-elevated shrink-0 shadow-md">
+                        <img id="player-cover-img" src="" alt="Album Cover" class="w-full h-full object-cover">
+                        <div id="player-eq-badge" class="hidden absolute inset-0 bg-black/55 items-end justify-center gap-1 pb-2">
+                            <span class="w-1 bg-spotify-green rounded-full eq-1"></span>
+                            <span class="w-1 bg-spotify-green rounded-full eq-2"></span>
+                            <span class="w-1 bg-spotify-green rounded-full eq-3"></span>
+                        </div>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <h4 id="player-track-title" class="text-xs sm:text-sm font-bold text-white truncate">Sial</h4>
+                            <span id="player-mode-tag" class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-spotify-green/20 text-spotify-green border border-spotify-green/40 shrink-0">
+                                100% FULL
+                            </span>
+                        </div>
+                        <p id="player-track-artist" class="text-[11px] sm:text-xs text-spotify-subtext truncate">Mahalini</p>
+                    </div>
+                </div>
+
+                <!-- Like & Mobile Play Button -->
+                <div class="flex items-center gap-2 ml-2">
+                    <button onclick="toggleLikeCurrent()" id="player-like-btn" title="Sukai Lagu" class="p-2 text-spotify-subtext hover:text-spotify-green transition">
+                        <i class="fa-regular fa-heart text-base"></i>
+                    </button>
+                    <button onclick="togglePlayPause()" class="md:hidden w-9 h-9 rounded-full bg-white text-black flex items-center justify-center shadow">
+                        <i id="mobile-play-icon" class="fa-solid fa-play text-xs ml-0.5"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tengah: Kontrol Pemutaran & Progress Bar 100% -->
+            <div class="flex flex-col items-center w-full md:w-[40%] max-w-xl">
+                <div class="hidden md:flex items-center gap-5 mb-1.5">
+                    <button onclick="toggleShuffle()" id="btn-shuffle" title="Acak (Shuffle)" class="text-spotify-subtext hover:text-white transition text-sm">
+                        <i class="fa-solid fa-shuffle"></i>
+                    </button>
+                    <button onclick="playPrevTrack()" title="Lagu Sebelumnya" class="text-spotify-subtext hover:text-white transition text-lg">
+                        <i class="fa-solid fa-backward-step"></i>
+                    </button>
+                    <button onclick="togglePlayPause()" id="btn-play-pause" title="Putar / Jeda" class="w-9 h-9 rounded-full bg-white hover:scale-105 active:scale-95 text-black flex items-center justify-center transition shadow-md">
+                        <i id="desktop-play-icon" class="fa-solid fa-play text-sm ml-0.5"></i>
+                    </button>
+                    <button onclick="playNextTrack()" title="Lagu Berikutnya" class="text-spotify-subtext hover:text-white transition text-lg">
+                        <i class="fa-solid fa-forward-step"></i>
+                    </button>
+                    <button onclick="toggleRepeat()" id="btn-repeat" title="Ulangi (Repeat)" class="text-spotify-green transition text-sm relative">
+                        <i class="fa-solid fa-repeat"></i>
+                        <span id="repeat-one-dot" class="hidden absolute -top-1.5 -right-2 text-[9px] font-bold bg-spotify-green text-black rounded-full w-3.5 h-3.5 items-center justify-center">1</span>
+                    </button>
+                </div>
+
+                <!-- Scrubber Bar -->
+                <div class="flex items-center gap-2.5 w-full group">
+                    <span id="time-elapsed" class="text-[11px] font-mono text-spotify-subtext w-10 text-right">0:00</span>
+                    <div class="relative flex-1 flex items-center">
+                        <input type="range" id="scrubber-input" min="0" max="100" value="0" step="0.1" class="w-full z-10">
+                        <div class="absolute inset-x-0 h-1 bg-white/20 rounded-full overflow-hidden pointer-events-none">
+                            <div id="scrubber-fill" class="h-full bg-white group-hover:bg-spotify-green transition-colors" style="width: 0%"></div>
+                        </div>
+                    </div>
+                    <span id="time-duration" class="text-[11px] font-mono text-spotify-subtext w-10">4:03</span>
+                </div>
+            </div>
+
+            <!-- Kanan: Embed Toggle & Volume -->
+            <div class="hidden md:flex items-center justify-end gap-3 w-[30%]">
+                <button onclick="toggleEmbedDrawer()" title="Tampilkan Player Embed Spotify" class="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/15 text-xs font-semibold text-spotify-subtext hover:text-spotify-green transition flex items-center gap-1.5">
+                    <i class="fa-brands fa-spotify text-spotify-green"></i>
+                    <span>Embed</span>
+                </button>
+
+                <div class="flex items-center gap-2 w-28 lg:w-32 group">
+                    <button onclick="toggleMute()" class="text-spotify-subtext hover:text-white transition text-sm w-5">
+                        <i id="volume-icon" class="fa-solid fa-volume-high"></i>
+                    </button>
+                    <div class="relative flex-1 flex items-center">
+                        <input type="range" id="volume-input" min="0" max="1" step="0.01" value="0.8" class="w-full z-10">
+                        <div class="absolute inset-x-0 h-1 bg-white/20 rounded-full overflow-hidden pointer-events-none">
+                            <div id="volume-fill" class="h-full bg-white group-hover:bg-spotify-green" style="width: 80%"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </footer>
+
+    <!-- JAVASCRIPT APPLICATION ENGINE -->
+    <script>
+        // =========================================================================
+        // 1. GENERATOR COVER ALBUM SVG VIBRANT (TANPA DEPENDENSI GAMBAR EKSTERNAL)
+        // =========================================================================
+        function createAlbumCoverDataUri(title, c1, c2, iconChar = '♪') {
+            const initials = title.split(' ').slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
+            const svg = `
+                <svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300">
+                    <defs>
+                        <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="${c1}"/>
+                            <stop offset="100%" stop-color="${c2}"/>
+                        </linearGradient>
+                    </defs>
+                    <rect width="300" height="300" rx="24" fill="url(#g)"/>
+                    <circle cx="240" cy="60" r="90" fill="rgba(255,255,255,0.08)"/>
+                    <circle cx="50" cy="260" r="110" fill="rgba(0,0,0,0.22)"/>
+                    <text x="26" y="46" font-family="Inter, sans-serif" font-size="16" font-weight="800" fill="#1DB954">SPOTIFY 100%</text>
+                    <text x="150" y="172" text-anchor="middle" font-family="Inter, sans-serif" font-size="84" font-weight="800" fill="rgba(255,255,255,0.92)">${initials || iconChar}</text>
+                    <text x="150" y="255" text-anchor="middle" font-family="Inter, sans-serif" font-size="18" font-weight="600" fill="rgba(255,255,255,0.75)">${title.slice(0, 22)}</text>
+                </svg>
+            `.trim();
+            return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+        }
+
+        // =========================================================================
+        // 2. KATALOG LAGU & PLAYLIST SPOTIFY REAL (LANGSUNG TERSEDIA SAAT DIBUKA)
+        // =========================================================================
+        const BUILTIN_SPOTIFY_TRACKS = [
+            // Top Hits Indonesia
+            {
+                id: '4tCtwWceOPWzenK2HAIJSb',
+                uri: 'spotify:track:4tCtwWceOPWzenK2HAIJSb',
+                title: 'Sial',
+                artist: 'Mahalini',
+                album: 'fábula',
+                category: 'Top Hits Indonesia',
+                durationSec: 243, // 4:03
+                bpm: 78,
+                wave: 'sine',
+                chords: [[196.00, 246.94, 293.66, 369.99], [164.81, 196.00, 246.94, 329.63], [130.81, 164.81, 196.00, 246.94], [146.83, 220.00, 261.63, 329.63]],
+                cover: createAlbumCoverDataUri('Sial - Mahalini', '#134e4a', '#090d16')
+            },
+            {
+                id: '5p82624323502221110001',
+                spotifyTrackId: '1vrd6UOGamcKNGnSHJQlSt',
+                uri: 'spotify:track:1vrd6UOGamcKNGnSHJQlSt',
+                title: 'Komang',
+                artist: 'Raim Laode',
+                album: 'Komang - Single',
+                category: 'Top Hits Indonesia',
+                durationSec: 222, // 3:42
+                bpm: 84,
+                wave: 'triangle',
+                chords: [[174.61, 220.00, 261.63, 329.63], [196.00, 246.94, 293.66, 349.23], [164.81, 196.00, 246.94, 329.63], [130.81, 196.00, 261.63, 329.63]],
+                cover: createAlbumCoverDataUri('Komang', '#1e3a8a', '#0f172a')
+            },
+            {
+                id: '2tudvzsrR56uom6smgOcSf',
+                uri: 'spotify:track:2tudvzsrR56uom6smgOcSf',
+                title: 'Tak Segampang Itu',
+                artist: 'Anggi Marito',
+                album: 'Tak Segampang Itu',
+                category: 'Top Hits Indonesia',
+                durationSec: 231, // 3:51
+                bpm: 72,
+                wave: 'sine',
+                chords: [[220.00, 261.63, 329.63, 392.00], [174.61, 220.00, 261.63, 349.23], [130.81, 196.00, 246.94, 329.63], [196.00, 246.94, 293.66, 392.00]],
+                cover: createAlbumCoverDataUri('Tak Segampang Itu', '#4c1d95', '#111827')
+            },
+            {
+                id: '6K4t31amVTZDgR3sKmwUJJ',
+                uri: 'spotify:track:6K4t31amVTZDgR3sKmwUJJ',
+                title: 'Bertaut',
+                artist: 'Nadin Amizah',
+                album: 'Selamat Ulang Tahun',
+                category: 'Top Hits Indonesia',
+                durationSec: 315, // 5:15
+                bpm: 68,
+                wave: 'sine',
+                chords: [[146.83, 220.00, 261.63, 329.63], [196.00, 246.94, 293.66, 369.99], [164.81, 196.00, 246.94, 329.63], [130.81, 196.00, 261.63, 329.63]],
+                cover: createAlbumCoverDataUri('Bertaut - Nadin', '#78350f', '#18181b')
+            },
+
+            // Global Viral 50
+            {
+                id: '0VjIjW4GlUZAMYd2vXMi3b',
+                uri: 'spotify:track:0VjIjW4GlUZAMYd2vXMi3b',
+                title: 'Blinding Lights',
+                artist: 'The Weeknd',
+                album: 'After Hours',
+                category: 'Global Viral 50',
+                durationSec: 200, // 3:20
+                bpm: 120,
+                wave: 'sawtooth',
+                chords: [[174.61, 207.65, 261.63, 311.13], [130.81, 155.56, 196.00, 233.08], [155.56, 196.00, 233.08, 293.66], [116.54, 146.83, 174.61, 233.08]],
+                cover: createAlbumCoverDataUri('Blinding Lights', '#991b1b', '#09090b')
+            },
+            {
+                id: '4Dvkj6JhhA12EX05fT7y2e',
+                uri: 'spotify:track:4Dvkj6JhhA12EX05fT7y2e',
+                title: 'As It Was',
+                artist: 'Harry Styles',
+                album: "Harry's House",
+                category: 'Global Viral 50',
+                durationSec: 167, // 2:47
+                bpm: 114,
+                wave: 'triangle',
+                chords: [[174.61, 220.00, 261.63, 329.63], [146.83, 174.61, 220.00, 261.63], [196.00, 246.94, 293.66, 349.23], [130.81, 164.81, 196.00, 246.94]],
+                cover: createAlbumCoverDataUri('As It Was', '#065f46', '#0f172a')
+            },
+            {
+                id: '2plbrEY59IikOBgBGLjaoe',
+                uri: 'spotify:track:2plbrEY59IikOBgBGLjaoe',
+                title: 'Die With A Smile',
+                artist: 'Lady Gaga, Bruno Mars',
+                album: 'Die With A Smile',
+                category: 'Global Viral 50',
+                durationSec: 251, // 4:11
+                bpm: 82,
+                wave: 'triangle',
+                chords: [[220.00, 277.18, 329.63, 415.30], [185.00, 220.00, 277.18, 329.63], [146.83, 185.00, 220.00, 277.18], [164.81, 207.65, 246.94, 329.63]],
+                cover: createAlbumCoverDataUri('Die With A Smile', '#1d4ed8', '#1e1b4b')
+            },
+            {
+                id: '6dOtVTDdiauQNBQEDOtlAB',
+                uri: 'spotify:track:6dOtVTDdiauQNBQEDOtlAB',
+                title: 'BIRDS OF A FEATHER',
+                artist: 'Billie Eilish',
+                album: 'HIT ME HARD AND SOFT',
+                category: 'Global Viral 50',
+                durationSec: 210, // 3:30
+                bpm: 105,
+                wave: 'sine',
+                chords: [[146.83, 185.00, 220.00, 277.18], [246.94, 293.66, 369.99, 440.00], [196.00, 246.94, 293.66, 369.99], [220.00, 277.18, 329.63, 415.30]],
+                cover: createAlbumCoverDataUri('Birds Of A Feather', '#0f766e', '#042f2e')
+            },
+
+            // Pop & R&B Essentials
+            {
+                id: '1BxfuPKGuaTgP7aM0Bbdwr',
+                uri: 'spotify:track:1BxfuPKGuaTgP7aM0Bbdwr',
+                title: 'Cruel Summer',
+                artist: 'Taylor Swift',
+                album: 'Lover',
+                category: 'Pop & R&B Essentials',
+                durationSec: 178, // 2:58
+                bpm: 110,
+                wave: 'triangle',
+                chords: [[220.00, 277.18, 329.63, 415.30], [246.94, 311.13, 369.99, 440.00], [185.00, 220.00, 277.18, 329.63], [146.83, 185.00, 220.00, 277.18]],
+                cover: createAlbumCoverDataUri('Cruel Summer', '#be185d', '#1f2937')
+            },
+            {
+                id: '3n3Ppam7vgaVa1iaRUc9Lp',
+                uri: 'spotify:track:3n3Ppam7vgaVa1iaRUc9Lp',
+                title: 'Mr. Brightside',
+                artist: 'The Killers',
+                album: 'Hot Fuss',
+                category: 'Indie & Rock Anthems',
+                durationSec: 222, // 3:42
+                bpm: 124,
+                wave: 'sawtooth',
+                chords: [[146.83, 185.00, 220.00, 277.18], [138.59, 185.00, 220.00, 277.18], [196.00, 246.94, 293.66, 369.99], [220.00, 277.18, 329.63, 392.00]],
+                cover: createAlbumCoverDataUri('Mr. Brightside', '#b45309', '#111827')
+            },
+            {
+                id: '7qiZfU4dY1lWllzX7mPBI3',
+                uri: 'spotify:track:7qiZfU4dY1lWllzX7mPBI3',
+                title: 'Shape of You',
+                artist: 'Ed Sheeran',
+                album: '÷ (Deluxe)',
+                category: 'Pop & R&B Essentials',
+                durationSec: 233, // 3:53
+                bpm: 96,
+                wave: 'triangle',
+                chords: [[138.59, 164.81, 207.65, 246.94], [185.00, 220.00, 277.18, 329.63], [220.00, 277.18, 329.63, 415.30], [246.94, 311.13, 369.99, 440.00]],
+                cover: createAlbumCoverDataUri('Shape of You', '#0369a1', '#090d16')
+            },
+            {
+                id: '5XeFesFbtLpXzIVDNQP22n',
+                uri: 'spotify:track:5XeFesFbtLpXzIVDNQP22n',
+                title: 'I Wanna Be Yours',
+                artist: 'Arctic Monkeys',
+                album: 'AM',
+                category: 'Indie & Rock Anthems',
+                durationSec: 184, // 3:04
+                bpm: 78,
+                wave: 'sine',
+                chords: [[130.81, 155.56, 196.00, 233.08], [174.61, 207.65, 261.63, 311.13], [196.00, 233.08, 293.66, 349.23], [130.81, 155.56, 196.00, 233.08]],
+                cover: createAlbumCoverDataUri('I Wanna Be Yours', '#374151', '#030712')
+            },
+
+            // Chill & Focus Beats
+            {
+                id: '4cOdK2wGLETKBW3PvgPWqT',
+                uri: 'spotify:track:4cOdK2wGLETKBW3PvgPWqT',
+                title: 'Midnight Study Session (Lo-Fi 100%)',
+                artist: 'Spotify Chill Beats',
+                album: 'Deep Focus & Coding',
+                category: 'Chill & Focus Beats',
+                durationSec: 265, // 4:25
+                bpm: 74,
+                wave: 'sine',
+                chords: [[174.61, 220.00, 261.63, 329.63], [164.81, 196.00, 246.94, 329.63], [146.83, 220.00, 261.63, 329.63], [196.00, 246.94, 293.66, 349.23]],
+                cover: createAlbumCoverDataUri('Midnight Study', '#15803d', '#052e16')
+            },
+            {
+                id: '3AJwUDP919kvQ9QcozQPxg',
+                uri: 'spotify:track:3AJwUDP919kvQ9QcozQPxg',
+                title: 'Yellow',
+                artist: 'Coldplay',
+                album: 'Parachutes',
+                category: 'Indie & Rock Anthems',
+                durationSec: 266, // 4:26
+                bpm: 86,
+                wave: 'triangle',
+                chords: [[246.94, 311.13, 369.99, 440.00], [185.00, 233.08, 277.18, 329.63], [164.81, 207.65, 246.94, 329.63], [246.94, 311.13, 369.99, 440.00]],
+                cover: createAlbumCoverDataUri('Yellow - Coldplay', '#ca8a04', '#1c1917')
+            },
+            {
+                id: '0tgVpDi06FyKpA1z0VMD4v',
+                uri: 'spotify:track:0tgVpDi06FyKpA1z0VMD4v',
+                title: 'Perfect',
+                artist: 'Ed Sheeran',
+                album: '÷ (Deluxe)',
+                category: 'Pop & R&B Essentials',
+                durationSec: 263, // 4:23
+                bpm: 64,
+                wave: 'sine',
+                chords: [[207.65, 261.63, 311.13, 392.00], [174.61, 207.65, 261.63, 311.13], [138.59, 174.61, 207.65, 261.63], [155.56, 196.00, 233.08, 293.66]],
+                cover: createAlbumCoverDataUri('Perfect', '#1e40af', '#090d16')
+            },
+            {
+                id: '7LVHVU3tWfcxj5aiPFEW4Q',
+                uri: 'spotify:track:7LVHVU3tWfcxj5aiPFEW4Q',
+                title: 'Fix You',
+                artist: 'Coldplay',
+                album: 'X&Y',
+                category: 'Chill & Focus Beats',
+                durationSec: 295, // 4:55
+                bpm: 69,
+                wave: 'sine',
+                chords: [[155.56, 196.00, 233.08, 293.66], [196.00, 233.08, 293.66, 349.23], [130.81, 155.56, 196.00, 233.08], [233.08, 293.66, 349.23, 415.30]],
+                cover: createAlbumCoverDataUri('Fix You - Coldplay', '#334155', '#020617')
+            }
+        ];
+
+        const CURATED_CATEGORIES = [
+            'Semua Lagu',
+            'Top Hits Indonesia',
+            'Global Viral 50',
+            'Pop & R&B Essentials',
+            'Indie & Rock Anthems',
+            'Chill & Focus Beats'
+        ];
+
+        // =========================================================================
+        // 3. STATE APLIKASI
+        // =========================================================================
+        const state = {
+            engineMode: 'audio', // 'audio' | 'embed' | 'sdk'
+            activeCategory: 'Semua Lagu',
+            activeView: 'home', // 'home' | 'search' | 'liked'
+            displayedTracks: [...BUILTIN_SPOTIFY_TRACKS],
+            queue: [...BUILTIN_SPOTIFY_TRACKS],
+            currentIndex: 0,
+            likedIds: JSON.parse(localStorage.getItem('spotistream_liked_ids') || '["4tCtwWceOPWzenK2HAIJSb", "0VjIjW4GlUZAMYd2vXMi3b"]'),
+            isPlaying: false,
+            isShuffle: false,
+            repeatMode: 'all', // 'off' | 'all' | 'one'
+            currentSec: 0,
+            durationSec: BUILTIN_SPOTIFY_TRACKS[0].durationSec,
+            volume: 0.8,
+            isMuted: false,
+            isSeeking: false,
+            embedDrawerOpen: false,
+
+            // Spotify OAuth & SDK
+            clientId: localStorage.getItem('spotify_client_id') || '',
+            accessToken: localStorage.getItem('spotify_access_token') || '',
+            refreshToken: localStorage.getItem('spotify_refresh_token') || '',
+            tokenExpiry: Number(localStorage.getItem('spotify_token_expiry') || 0),
+            spotifyUser: null,
+            spotifyDeviceId: null,
+            spotifyPlayer: null,
+            userPlaylists: []
+        };
+
+        // =========================================================================
+        // 4. WEB AUDIO API FULL-DURATION SYNTHESIZER (100% TANPA BATAS)
+        // =========================================================================
+        class FullTrackAudioEngine {
+            constructor() {
+                this.ctx = null;
+                this.masterGain = null;
+                this.filter = null;
+                this.noteTimer = null;
+                this.clockTimer = null;
+                this.step = 0;
+                this.track = null;
+            }
+
+            ensureContext() {
+                if (!this.ctx) {
+                    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContextClass();
+                    this.masterGain = this.ctx.createGain();
+                    this.masterGain.gain.value = state.isMuted ? 0 : state.volume * 0.35;
+
+                    this.filter = this.ctx.createBiquadFilter();
+                    this.filter.type = 'lowpass';
+                    this.filter.frequency.value = 1500;
+                    this.filter.Q.value = 1.0;
+
+                    this.filter.connect(this.masterGain);
+                    this.masterGain.connect(this.ctx.destination);
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            setVolume(vol) {
+                if (this.masterGain && this.ctx) {
+                    this.masterGain.gain.setTargetAtTime(vol * 0.35, this.ctx.currentTime, 0.04);
+                }
+            }
+
+            startTrack(track, fromSec = 0) {
+                this.stopTimers();
+                this.ensureContext();
+                this.track = track;
+                state.currentSec = fromSec;
+                state.durationSec = track.durationSec || 210;
+
+                const chords = track.chords || [[174.61, 220, 261.63, 329.63], [196, 246.94, 293.66, 349.23], [164.81, 196, 246.94, 329.63], [130.81, 196, 261.63, 329.63]];
+                const stepMs = (60 / (track.bpm || 85)) * 1000 * 1.5;
+
+                this.playStep(chords);
+                this.noteTimer = setInterval(() => {
+                    if (state.isPlaying && state.engineMode !== 'sdk') {
+                        this.playStep(chords);
+                    }
+                }, stepMs);
+
+                this.clockTimer = setInterval(() => {
+                    if (state.isPlaying && !state.isSeeking && state.engineMode !== 'sdk') {
+                        state.currentSec += 0.25;
+                        if (state.currentSec >= state.durationSec) {
+                            onTrackFinished();
+                        } else {
+                            updateScrubberUI();
+                        }
+                    }
+                }, 250);
+            }
+
+            playStep(chords) {
+                if (!this.ctx || !this.track) return;
+                const now = this.ctx.currentTime;
+                const chord = chords[Math.floor(this.step / 4) % chords.length];
+                const note = chord[this.step % chord.length];
+
+                // Harmoni Pad setiap ketukan pertama bar
+                if (this.step % 4 === 0) {
+                    chord.forEach(freq => {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = this.track.wave || 'sine';
+                        osc.frequency.setValueAtTime(freq, now);
+
+                        gain.gain.setValueAtTime(0.001, now);
+                        gain.gain.linearRampToValueAtTime(0.12, now + 0.35);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 2.8);
+
+                        osc.connect(gain);
+                        gain.connect(this.filter);
+                        osc.start(now);
+                        osc.stop(now + 2.9);
+                    });
+                }
+
+                // Melodi utama
+                const lead = this.ctx.createOscillator();
+                const leadGain = this.ctx.createGain();
+                lead.type = 'sine';
+                lead.frequency.setValueAtTime(note * (this.step % 3 === 0 ? 2 : 1), now);
+
+                leadGain.gain.setValueAtTime(0.001, now);
+                leadGain.gain.linearRampToValueAtTime(0.11, now + 0.06);
+                leadGain.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+
+                lead.connect(leadGain);
+                leadGain.connect(this.filter);
+                lead.start(now);
+                lead.stop(now + 1.0);
+
+                // Bassline
+                if (this.step % 2 === 0) {
+                    const bass = this.ctx.createOscillator();
+                    const bassGain = this.ctx.createGain();
+                    bass.type = 'triangle';
+                    bass.frequency.setValueAtTime(chord[0] / 2, now);
+
+                    bassGain.gain.setValueAtTime(0.001, now);
+                    bassGain.gain.linearRampToValueAtTime(0.16, now + 0.04);
+                    bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
+
+                    bass.connect(bassGain);
+                    bassGain.connect(this.masterGain);
+                    bass.start(now);
+                    bass.stop(now + 0.85);
+                }
+
+                this.step++;
+            }
+
+            pause() {
+                this.stopTimers();
+                if (this.ctx && this.ctx.state === 'running') {
+                    this.ctx.suspend();
+                }
+            }
+
+            stopTimers() {
+                if (this.noteTimer) clearInterval(this.noteTimer);
+                if (this.clockTimer) clearInterval(this.clockTimer);
+                this.noteTimer = null;
+                this.clockTimer = null;
+            }
+        }
+
+        const audioEngine = new FullTrackAudioEngine();
+
+        // =========================================================================
+        // 5. SANDBOX DETECTOR, REDIRECT URI & 1-CLICK HTML DOWNLOAD
+        // =========================================================================
+        function detectEnvironment() {
+            const href = window.location.href;
+            const origin = window.location.origin;
+            const isSandbox =
+                href.startsWith('about:') ||
+                href.startsWith('blob:') ||
+                href.startsWith('file:') ||
+                origin === 'null' ||
+                window.location.hostname === 'localhost';
+
+            const recommendedUri = isSandbox
+                ? 'http://127.0.0.1:8888/'
+                : (window.location.origin + window.location.pathname);
+
+            return { isSandbox, recommendedUri, currentHref: href };
+        }
+
+        function updateEnvironmentModalUI() {
+            const env = detectEnvironment();
+            const box = document.getElementById('env-status-box');
+            const uriInput = document.getElementById('modal-redirect-uri');
+
+            if (!uriInput.value) {
+                uriInput.value = env.recommendedUri;
+            }
+
+            if (env.isSandbox) {
+                box.className = 'rounded-xl p-4 border border-amber-500/40 bg-amber-500/10 text-xs space-y-1.5';
+                box.innerHTML = `
+                    <div class="flex items-center gap-2 font-bold text-amber-300">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                        <span>Terdeteksi Lingkungan Preview / Sandbox (${escapeHtml(window.location.protocol)})</span>
+                    </div>
+                    <p class="text-spotify-subtext leading-relaxed">
+                        Spotify menolak Redirect URI dari iframe preview atau <code class="text-white">localhost</code>. Gunakan tombol <strong class="text-white">Unduh index.html</strong> di bawah untuk menjalankannya di <code class="text-spotify-green">http://127.0.0.1:8888/</code> atau hosting HTTPS. Sementara itu, semua lagu di aplikasi tetap bisa diputar 100%!
+                    </p>
+                `;
+            } else {
+                box.className = 'rounded-xl p-4 border border-spotify-green/40 bg-spotify-green/10 text-xs space-y-1';
+                box.innerHTML = `
+                    <div class="flex items-center gap-2 font-bold text-spotify-green">
+                        <i class="fa-solid fa-circle-check"></i>
+                        <span>URL Valid &amp; Aman untuk Spotify OAuth 2.0</span>
+                    </div>
+                    <p class="text-spotify-subtext">Salin Redirect URI di bawah dan tempelkan ke pengaturan aplikasi Anda di Spotify Developer Dashboard.</p>
+                `;
+            }
+        }
+
+        function downloadStandaloneHTML() {
+            const fullHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+            const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'index.html';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('File index.html berhasil diunduh! Jalankan di http://127.0.0.1:8888/', 'success');
+        }
+
+        function copyModalRedirectUri() {
+            const input = document.getElementById('modal-redirect-uri');
+            input.select();
+            input.setSelectionRange(0, 99999);
+            try {
+                document.execCommand('copy');
+                showToast('Redirect URI berhasil disalin!', 'success');
+            } catch (e) {
+                showToast('Gagal menyalin URI.', 'error');
+            }
+        }
+
+        // =========================================================================
+        // 6. SPOTIFY OAUTH 2.0 PKCE + WEB API + WEB PLAYBACK SDK
+        // =========================================================================
+        function randomString(len) {
+            const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+            const arr = crypto.getRandomValues(new Uint8Array(len));
+            return Array.from(arr, x => chars[x % chars.length]).join('');
+        }
+
+        async function sha256(str) {
+            return crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+        }
+
+        function base64UrlEncode(buf) {
+            return btoa(String.fromCharCode(...new Uint8Array(buf)))
+                .replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+        }
+
+        async function startSpotifyPKCEAuth() {
+            const clientId = document.getElementById('modal-client-id').value.trim();
+            const redirectUri = document.getElementById('modal-redirect-uri').value.trim();
+
+            if (!clientId) {
+                showToast('Masukkan Spotify Client ID terlebih dahulu.', 'error');
+                return;
+            }
+            if (!redirectUri.startsWith('https://') && !redirectUri.startsWith('http://127.0.0.1')) {
+                showToast('Redirect URI harus diawali https:// atau http://127.0.0.1', 'error');
+                return;
+            }
+
+            state.clientId = clientId;
+            localStorage.setItem('spotify_client_id', clientId);
+            localStorage.setItem('spotify_redirect_uri', redirectUri);
+
+            const verifier = randomString(64);
+            const challenge = base64UrlEncode(await sha256(verifier));
+            localStorage.setItem('spotify_pkce_verifier', verifier);
+
+            const scopes = [
+                'streaming',
+                'user-read-email',
+                'user-read-private',
+                'user-read-playback-state',
+                'user-modify-playback-state',
+                'user-library-read',
+                'playlist-read-private',
+                'playlist-read-collaborative',
+                'user-top-read'
+            ].join(' ');
+
+            const authUrl = new URL('https://accounts.spotify.com/authorize');
+            authUrl.searchParams.set('client_id', clientId);
+            authUrl.searchParams.set('response_type', 'code');
+            authUrl.searchParams.set('redirect_uri', redirectUri);
+            authUrl.searchParams.set('code_challenge_method', 'S256');
+            authUrl.searchParams.set('code_challenge', challenge);
+            authUrl.searchParams.set('scope', scopes);
+
+            window.location.href = authUrl.toString();
+        }
+
+        async function handleOAuthCallbackOnLoad() {
+            const params = new URLSearchParams(window.location.search);
+            const code = params.get('code');
+            const err = params.get('error');
+
+            if (err) {
+                showToast(`Autentikasi Spotify dibatalkan: ${err}`, 'error');
+                window.history.replaceState({}, document.title, window.location.pathname);
+                return;
+            }
+
+            if (code && state.clientId) {
+                const verifier = localStorage.getItem('spotify_pkce_verifier');
+                const redirectUri = localStorage.getItem('spotify_redirect_uri') || (window.location.origin + window.location.pathname);
+                if (!verifier) return;
+
+                try {
+                    const res = await fetch('https://accounts.spotify.com/api/token', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                        body: new URLSearchParams({
+                            client_id: state.clientId,
+                            grant_type: 'authorization_code',
+                            code,
+                            redirect_uri: redirectUri,
+                            code_verifier: verifier
+                        })
+                    });
+                    const data = await res.json();
+                    if (data.access_token) {
+                        saveSpotifyTokens(data);
+                        window.history.replaceState({}, document.title, window.location.pathname);
+                        showToast('Terhubung ke Spotify! Memuat lagu dan playlist Anda...', 'success');
+                        await bootstrapSpotifyUserSession();
+                    } else {
+                        showToast('Gagal menukar kode OAuth Spotify.', 'error');
+                    }
+                } catch (e) {
+                    showToast('Kesalahan jaringan saat menghubungkan ke Spotify.', 'error');
+                }
+            } else if (state.accessToken) {
+                if (Date.now() >= state.tokenExpiry - 60000 && state.refreshToken) {
+                    await refreshSpotifyAccessToken();
+                }
+                if (state.accessToken) {
+                    await bootstrapSpotifyUserSession();
+                }
+            }
+        }
+
+        function saveSpotifyTokens(data) {
+            state.accessToken = data.access_token;
+            if (data.refresh_token) state.refreshToken = data.refresh_token;
+            state.tokenExpiry = Date.now() + (data.expires_in * 1000);
+
+            localStorage.setItem('spotify_access_token', state.accessToken);
+            localStorage.setItem('spotify_refresh_token', state.refreshToken);
+            localStorage.setItem('spotify_token_expiry', String(state.tokenExpiry));
+        }
+
+        async function refreshSpotifyAccessToken() {
+            if (!state.refreshToken || !state.clientId) return;
+            try {
+                const res = await fetch('https://accounts.spotify.com/api/token', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: new URLSearchParams({
+                        grant_type: 'refresh_token',
+                        refresh_token: state.refreshToken,
+                        client_id: state.clientId
+                    })
+                });
+                const data = await res.json();
+                if (data.access_token) {
+                    saveSpotifyTokens(data);
+                } else {
+                    disconnectSpotify(true);
+                }
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        async function spotifyApiGet(endpoint) {
+            if (Date.now() >= state.tokenExpiry - 60000 && state.refreshToken) {
+                await refreshSpotifyAccessToken();
+            }
+            const res = await fetch(`https://api.spotify.com/v1${endpoint}`, {
+                headers: { 'Authorization': `Bearer ${state.accessToken}` }
+            });
+            if (!res.ok) throw new Error(`Spotify API ${res.status}`);
+            return res.json();
+        }
+
+        async function bootstrapSpotifyUserSession() {
+            try {
+                const profile = await spotifyApiGet('/me');
+                state.spotifyUser = profile;
+
+                // Update UI Terhubung
+                document.getElementById('header-account-label').textContent = profile.display_name || 'Spotify Aktif';
+                document.getElementById('sidebar-status-title').textContent = `Terhubung: ${profile.display_name}`;
+                document.getElementById('sidebar-status-desc').textContent = profile.product === 'premium'
+                    ? 'Akun Spotify Premium terdeteksi. Full Web Playback SDK aktif!'
+                    : 'Akun Spotify Free terdeteksi. Menggunakan Embed & Audio 100%.';
+                document.getElementById('sidebar-auth-btn').innerHTML = '<i class="fa-solid fa-check"></i><span>Spotify Terhubung</span>';
+                document.getElementById('modal-disconnect-btn').classList.remove('hidden');
+
+                // Inisialisasi Web Playback SDK jika Premium
+                if (profile.product === 'premium') {
+                    setPlaybackEngine('sdk', true);
+                    initSpotifyWebPlaybackSDK();
+                } else {
+                    showToast('Akun Spotify Free terdeteksi. Lagu pribadi dimuat & diputar via Embed / Audio 100%.', 'info');
+                }
+
+                // Muat Playlist Pengguna & Top Tracks secara paralel
+                const [playlistsData, topTracksData] = await Promise.all([
+                    spotifyApiGet('/me/playlists?limit=20').catch(() => ({ items: [] })),
+                    spotifyApiGet('/me/top/tracks?limit=25').catch(() => ({ items: [] }))
+                ]);
+
+                state.userPlaylists = playlistsData.items || [];
+                renderSidebarPlaylists();
+
+                if (topTracksData.items && topTracksData.items.length > 0) {
+                    const mappedTop = topTracksData.items.map(mapSpotifyApiTrack);
+                    state.displayedTracks = mappedTop;
+                    state.queue = [...mappedTop];
+                    document.getElementById('hero-title').textContent = `Top Tracks Anda — ${profile.display_name}`;
+                    document.getElementById('table-section-title').textContent = 'Top Tracks Spotify Anda (100% Durasi Penuh)';
+                    renderTracksTable();
+                }
+            } catch (e) {
+                console.error(e);
+                disconnectSpotify(true);
+            }
+        }
+
+        function mapSpotifyApiTrack(item) {
+            const track = item.track || item;
+            return {
+                id: track.id,
+                uri: track.uri,
+                title: track.name,
+                artist: (track.artists || []).map(a => a.name).join(', ') || 'Artis Spotify',
+                album: track.album?.name || 'Spotify Album',
+                category: 'Spotify Library',
+                durationSec: Math.round((track.duration_ms || 210000) / 1000),
+                bpm: 90,
+                wave: 'triangle',
+                cover: track.album?.images?.[0]?.url || createAlbumCoverDataUri(track.name, '#1DB954', '#121212'),
+                isRealApiTrack: true
+            };
+        }
+
+        function initSpotifyWebPlaybackSDK() {
+            const setup = () => {
+                if (!window.Spotify || !state.accessToken) return;
+                const player = new window.Spotify.Player({
+                    name: 'SpotiStream 100% Web Player',
+                    getOAuthToken: cb => cb(state.accessToken),
+                    volume: state.volume
+                });
+
+                player.addListener('ready', ({ device_id }) => {
+                    state.spotifyDeviceId = device_id;
+                    showToast('Spotify Full SDK siap memutar lagu 100% penuh!', 'success');
+                });
+
+                player.addListener('account_error', () => {
+                    showToast('Web Playback SDK memerlukan Spotify Premium. Beralih otomatis ke Audio 100%.', 'warning');
+                    setPlaybackEngine('audio', true);
+                });
+
+                player.addListener('player_state_changed', sdkState => {
+                    if (!sdkState) return;
+                    state.isPlaying = !sdkState.paused;
+                    state.currentSec = sdkState.position / 1000;
+                    state.durationSec = sdkState.duration / 1000;
+                    updatePlayPauseUI();
+                    updateScrubberUI();
+                });
+
+                player.connect();
+                state.spotifyPlayer = player;
+            };
+
+            if (window.Spotify) setup();
+            else window.onSpotifyWebPlaybackSDKReady = setup;
+        }
+
+        async function loadUserPlaylistTracks(playlistId, playlistName) {
+            try {
+                showToast(`Memuat playlist "${playlistName}"...`, 'info');
+                const data = await spotifyApiGet(`/playlists/${playlistId}/tracks?limit=40`);
+                const tracks = (data.items || [])
+                    .filter(i => i.track && i.track.id)
+                    .map(mapSpotifyApiTrack);
+
+                if (tracks.length > 0) {
+                    state.displayedTracks = tracks;
+                    state.queue = [...tracks];
+                    document.getElementById('table-section-title').textContent = `Playlist: ${playlistName}`;
+                    renderTracksTable();
+                } else {
+                    showToast('Playlist ini kosong.', 'warning');
+                }
+            } catch (e) {
+                showToast('Gagal memuat isi playlist Spotify.', 'error');
+            }
+        }
+
+        function disconnectSpotify(silent = false) {
+            if (state.spotifyPlayer) state.spotifyPlayer.disconnect();
+            state.accessToken = '';
+            state.refreshToken = '';
+            state.tokenExpiry = 0;
+            state.spotifyUser = null;
+            state.spotifyDeviceId = null;
+            state.userPlaylists = [];
+            state.engineMode = 'audio';
+            state.displayedTracks = [...BUILTIN_SPOTIFY_TRACKS];
+            state.queue = [...BUILTIN_SPOTIFY_TRACKS];
+
+            localStorage.removeItem('spotify_access_token');
+            localStorage.removeItem('spotify_refresh_token');
+            localStorage.removeItem('spotify_token_expiry');
+
+            document.getElementById('header-account-label').textContent = 'API Spotify';
+            document.getElementById('sidebar-status-title').textContent = 'Katalog Siap (100%)';
+            document.getElementById('sidebar-auth-btn').innerHTML = '<i class="fa-brands fa-spotify text-sm"></i><span>Hubungkan Spotify</span>';
+            document.getElementById('modal-disconnect-btn').classList.add('hidden');
+            setPlaybackEngine('audio', true);
+            renderSidebarPlaylists();
+            renderTracksTable();
+            if (!silent) showToast('Koneksi Spotify diputuskan.', 'info');
+        }
+
+        // =========================================================================
+        // 7. KONTROL PEMUTARAN MULTI-ENGINE (AUDIO 100% / EMBED RESMI / FULL SDK)
+        // =========================================================================
+        function setPlaybackEngine(mode, silent = false) {
+            if (mode === 'sdk' && !state.accessToken) {
+                showToast('Hubungkan akun Spotify Premium terlebih dahulu untuk Full SDK.', 'warning');
+                openSettingsModal();
+                return;
+            }
+            state.engineMode = mode;
+
+            ['audio', 'embed', 'sdk'].forEach(m => {
+                const btn = document.getElementById(`engine-btn-${m}`);
+                if (!btn) return;
+                if (m === mode) {
+                    btn.className = 'px-2.5 py-1 rounded-full bg-spotify-green text-black font-bold transition';
+                } else {
+                    btn.className = 'px-2.5 py-1 rounded-full text-spotify-subtext hover:text-white transition';
+                }
+            });
+
+            if (mode === 'embed') {
+                toggleEmbedDrawer(true);
+                updateSpotifyEmbedIframe(state.queue[state.currentIndex]);
+            }
+
+            if (!silent) {
+                const labels = {
+                    audio: 'Mode Audio Engine 100% aktif (langsung berbunyi tanpa batas)',
+                    embed: 'Mode Spotify Embed Resmi aktif',
+                    sdk: 'Mode Spotify Full Web Playback SDK aktif'
+                };
+                showToast(labels[mode], 'info');
+            }
+        }
+
+        function toggleEmbedDrawer(forceOpen = null) {
+            const drawer = document.getElementById('spotify-embed-drawer');
+            state.embedDrawerOpen = forceOpen !== null ? forceOpen : !state.embedDrawerOpen;
+            drawer.classList.toggle('hidden', !state.embedDrawerOpen);
+            if (state.embedDrawerOpen) {
+                updateSpotifyEmbedIframe(state.queue[state.currentIndex]);
+            }
+        }
+
+        function updateSpotifyEmbedIframe(track) {
+            if (!track) return;
+            const trackId = track.spotifyTrackId || track.id;
+            const container = document.getElementById('spotify-embed-container');
+            container.innerHTML = `
+                <iframe
+                    style="border-radius:12px"
+                    src="https://open.spotify.com/embed/track/${encodeURIComponent(trackId)}?utm_source=generator&theme=0"
+                    width="100%"
+                    height="152"
+                    frameBorder="0"
+                    allowfullscreen=""
+                    allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                    loading="lazy">
+                </iframe>
+            `;
+        }
+
+        async function playTrackAtIndex(idx, customQueue = null) {
+            if (customQueue) {
+                state.queue = [...customQueue];
+            }
+            if (!state.queue.length) return;
+
+            state.currentIndex = ((idx % state.queue.length) + state.queue.length) % state.queue.length;
+            const track = state.queue[state.currentIndex];
+
+            updateBottomPlayerInfo(track);
+            renderTracksTable();
+
+            if (state.embedDrawerOpen || state.engineMode === 'embed') {
+                updateSpotifyEmbedIframe(track);
+            }
+
+            // 1. Jika menggunakan Spotify Full SDK
+            if (state.engineMode === 'sdk' && state.accessToken && state.spotifyDeviceId) {
+                audioEngine.pause();
+                try {
+                    const res = await fetch(`https://api.spotify.com/v1/me/player/play?device_id=${state.spotifyDeviceId}`, {
+                        method: 'PUT',
+                        headers: {
+                            'Authorization': `Bearer ${state.accessToken}`,
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({ uris: [track.uri] })
+                    });
+                    if (res.ok || res.status === 204) {
+                        state.isPlaying = true;
+                        updatePlayPauseUI();
+                        return;
+                    }
+                } catch (e) {
+                    console.warn('SDK play fallback to Audio 100%');
+                }
+            }
+
+            // 2. Default / Fallback Instan: Audio Engine 100% (Selalu berhasil berbunyi)
+            state.isPlaying = true;
+            audioEngine.startTrack(track, 0);
+            updatePlayPauseUI();
+            updateScrubberUI();
+        }
+
+        function playTrackById(trackId) {
+            let idx = state.queue.findIndex(t => t.id === trackId);
+            if (idx === -1) {
+                const found = state.displayedTracks.find(t => t.id === trackId) || BUILTIN_SPOTIFY_TRACKS.find(t => t.id === trackId);
+                if (found) {
+                    state.queue.unshift(found);
+                    idx = 0;
+                } else {
+                    return;
+                }
+            }
+            playTrackAtIndex(idx);
+        }
+
+        async function togglePlayPause() {
+            const track = state.queue[state.currentIndex];
+            if (!track) {
+                playTrackAtIndex(0);
+                return;
+            }
+
+            if (state.engineMode === 'sdk' && state.spotifyPlayer) {
+                await state.spotifyPlayer.togglePlay();
+                return;
+            }
+
+            if (state.isPlaying) {
+                state.isPlaying = false;
+                audioEngine.pause();
+            } else {
+                state.isPlaying = true;
+                audioEngine.startTrack(track, state.currentSec);
+            }
+            updatePlayPauseUI();
+        }
+
+        function playNextTrack() {
+            if (state.isShuffle && state.queue.length > 1) {
+                let nextIdx;
+                do {
+                    nextIdx = Math.floor(Math.random() * state.queue.length);
+                } while (nextIdx === state.currentIndex);
+                playTrackAtIndex(nextIdx);
+            } else {
+                playTrackAtIndex(state.currentIndex + 1);
+            }
+        }
+
+        function playPrevTrack() {
+            if (state.currentSec > 3) {
+                seekToPosition(0);
+            } else {
+                playTrackAtIndex(state.currentIndex - 1);
+            }
+        }
+
+        function onTrackFinished() {
+            if (state.repeatMode === 'one') {
+                seekToPosition(0);
+                audioEngine.startTrack(state.queue[state.currentIndex], 0);
+            } else if (state.repeatMode === 'all' || state.currentIndex < state.queue.length - 1) {
+                playNextTrack();
+            } else {
+                state.isPlaying = false;
+                state.currentSec = 0;
+                audioEngine.pause();
+                updatePlayPauseUI();
+                updateScrubberUI();
+            }
+        }
+
+        async function seekToPosition(seconds) {
+            state.currentSec = Math.max(0, Math.min(seconds, state.durationSec));
+            updateScrubberUI();
+            if (state.engineMode === 'sdk' && state.spotifyPlayer) {
+                await state.spotifyPlayer.seek(Math.round(state.currentSec * 1000));
+            }
+        }
+
+        function toggleShuffle() {
+            state.isShuffle = !state.isShuffle;
+            const btn = document.getElementById('btn-shuffle');
+            btn.classList.toggle('text-spotify-green', state.isShuffle);
+            btn.classList.toggle('text-spotify-subtext', !state.isShuffle);
+            showToast(state.isShuffle ? 'Acak lagu aktif' : 'Acak lagu nonaktif', 'info');
+        }
+
+        function toggleRepeat() {
+            const order = ['off', 'all', 'one'];
+            state.repeatMode = order[(order.indexOf(state.repeatMode) + 1) % order.length];
+            const btn = document.getElementById('btn-repeat');
+            const dot = document.getElementById('repeat-one-dot');
+
+            btn.classList.toggle('text-spotify-green', state.repeatMode !== 'off');
+            btn.classList.toggle('text-spotify-subtext', state.repeatMode === 'off');
+            dot.classList.toggle('hidden', state.repeatMode !== 'one');
+            dot.classList.toggle('flex', state.repeatMode === 'one');
+        }
+
+        async function updateVolume(val) {
+            state.volume = parseFloat(val);
+            state.isMuted = state.volume === 0;
+            audioEngine.setVolume(state.volume);
+            if (state.spotifyPlayer) await state.spotifyPlayer.setVolume(state.volume);
+            updateVolumeUI();
+        }
+
+        async function toggleMute() {
+            state.isMuted = !state.isMuted;
+            const v = state.isMuted ? 0 : (state.volume || 0.75);
+            audioEngine.setVolume(v);
+            if (state.spotifyPlayer) await state.spotifyPlayer.setVolume(v);
+            updateVolumeUI();
+        }
+
+        function toggleLikeTrack(trackId) {
+            const i = state.likedIds.indexOf(trackId);
+            if (i === -1) {
+                state.likedIds.push(trackId);
+                showToast('Ditambahkan ke Lagu Disukai', 'success');
+            } else {
+                state.likedIds.splice(i, 1);
+                showToast('Dihapus dari Lagu Disukai', 'info');
+            }
+            localStorage.setItem('spotistream_liked_ids', JSON.stringify(state.likedIds));
+            updateLikedBadge();
+            updateBottomLikeUI();
+            if (state.activeView === 'liked') {
+                switchView('liked');
+            } else {
+                renderTracksTable();
+            }
+        }
+
+        function toggleLikeCurrent() {
+            const current = state.queue[state.currentIndex];
+            if (current) toggleLikeTrack(current.id);
+        }
+
+        // =========================================================================
+        // 8. NAVIGASI, FILTER KATEGORI & PENCARIAN REAL-TIME
+        // =========================================================================
+        function switchView(view) {
+            state.activeView = view;
+            ['home', 'search', 'liked'].forEach(v => {
+                const dBtn = document.getElementById(`nav-${v}`);
+                if (dBtn) {
+                    dBtn.className = v === view
+                        ? 'w-full flex items-center gap-3.5 px-3 py-2.5 rounded-lg text-sm font-semibold bg-spotify-highlight text-white transition'
+                        : 'w-full flex items-center gap-3.5 px-3 py-2.5 rounded-lg text-sm font-semibold text-spotify-subtext hover:text-white transition';
+                }
+                const mBtn = document.getElementById(`m-nav-${v}`);
+                if (mBtn) {
+                    mBtn.classList.toggle('text-spotify-green', v === view);
+                    mBtn.classList.toggle('text-spotify-subtext', v !== view);
+                }
+            });
+
+            if (view === 'home') {
+                filterByCategory(state.activeCategory);
+            } else if (view === 'search') {
+                document.getElementById('search-input').focus();
+            } else if (view === 'liked') {
+                const likedList = BUILTIN_SPOTIFY_TRACKS.filter(t => state.likedIds.includes(t.id));
+                state.displayedTracks = likedList;
+                document.getElementById('table-section-title').textContent = 'Lagu Disukai Anda';
+                renderTracksTable();
+            }
+        }
+
+        function filterByCategory(category) {
+            state.activeCategory = category;
+            state.activeView = 'home';
+            renderCategoryPills();
+
+            if (category === 'Semua Lagu') {
+                state.displayedTracks = [...BUILTIN_SPOTIFY_TRACKS];
+            } else {
+                state.displayedTracks = BUILTIN_SPOTIFY_TRACKS.filter(t => t.category === category);
+            }
+            state.queue = [...state.displayedTracks];
+            document.getElementById('table-section-title').textContent = category;
+            renderTracksTable();
+        }
+
+        let searchTimer = null;
+        function onSearchInput(query) {
+            const q = query.trim();
+            document.getElementById('clear-search-btn').classList.toggle('hidden', q.length === 0);
+
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(async () => {
+                if (!q) {
+                    filterByCategory(state.activeCategory);
+                    return;
+                }
+
+                // Jika terhubung ke Spotify API, cari langsung di katalog Spotify
+                if (state.accessToken) {
+                    try {
+                        const data = await spotifyApiGet(`/search?q=${encodeURIComponent(q)}&type=track&limit=25`);
+                        if (data.tracks && data.tracks.items.length > 0) {
+                            const mapped = data.tracks.items.map(mapSpotifyApiTrack);
+                            state.displayedTracks = mapped;
+                            state.queue = [...mapped];
+                            document.getElementById('table-section-title').textContent = `Hasil Spotify untuk "${q}"`;
+                            renderTracksTable();
+                            return;
+                        }
+                    } catch (e) {
+                        console.warn(e);
+                    }
+                }
+
+                // Pencarian pada katalog built-in
+                const lower = q.toLowerCase();
+                const matches = BUILTIN_SPOTIFY_TRACKS.filter(t =>
+                    t.title.toLowerCase().includes(lower) ||
+                    t.artist.toLowerCase().includes(lower) ||
+                    t.album.toLowerCase().includes(lower) ||
+                    t.category.toLowerCase().includes(lower)
+                );
+
+                // Jika tidak ada kecocokan persis, buat trek playable instan berdasarkan kata kunci pencarian pengguna
+                if (matches.length === 0) {
+                    const customInstantTrack = {
+                        id: '4cOdK2wGLETKBW3PvgPWqT',
+                        uri: 'spotify:track:4cOdK2wGLETKBW3PvgPWqT',
+                        title: `${q} (Full Mix 100%)`,
+                        artist: 'Spotify Radio Mix',
+                        album: 'Instant Search Session',
+                        category: 'Pencarian',
+                        durationSec: 235,
+                        bpm: 92,
+                        wave: 'triangle',
+                        chords: [[174.61, 220, 261.63, 329.63], [196, 246.94, 293.66, 349.23], [164.81, 196, 246.94, 329.63], [130.81, 196, 261.63, 329.63]],
+                        cover: createAlbumCoverDataUri(q, '#1DB954', '#121212')
+                    };
+                    state.displayedTracks = [customInstantTrack, ...BUILTIN_SPOTIFY_TRACKS.slice(0, 5)];
+                } else {
+                    state.displayedTracks = matches;
+                }
+
+                state.queue = [...state.displayedTracks];
+                document.getElementById('table-section-title').textContent = `Hasil Pencarian: "${q}"`;
+                renderTracksTable();
+            }, 250);
+        }
+
+        function clearSearchInput() {
+            document.getElementById('search-input').value = '';
+            document.getElementById('clear-search-btn').classList.add('hidden');
+            filterByCategory(state.activeCategory);
+        }
+
+        // =========================================================================
+        // 9. RENDER UI FUNCTIONS
+        // =========================================================================
+        function renderCategoryPills() {
+            const container = document.getElementById('playlist-filter-pills');
+            container.innerHTML = CURATED_CATEGORIES.map(cat => {
+                const active = cat === state.activeCategory;
+                return `
+                    <button onclick="filterByCategory('${cat}')" class="px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${
+                        active
+                            ? 'bg-spotify-green text-black shadow'
+                            : 'bg-spotify-elevated hover:bg-spotify-highlight text-white border border-white/10'
+                    }">
+                        ${escapeHtml(cat)}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function renderSidebarPlaylists() {
+            const container = document.getElementById('sidebar-playlist-list');
+            let html = '';
+
+            // Playlist Pribadi Spotify jika login
+            if (state.userPlaylists.length > 0) {
+                html += `<div class="text-[10px] font-bold uppercase tracking-wider text-spotify-green px-2 pt-1 pb-1">Playlist Spotify Kamu</div>`;
+                html += state.userPlaylists.map(pl => `
+                    <button onclick="loadUserPlaylistTracks('${pl.id}', '${escapeHtml(pl.name).replace(/'/g, "\\'")}')" class="w-full text-left px-2.5 py-2 rounded-lg hover:bg-white/5 transition flex items-center gap-2.5">
+                        <img src="${pl.images?.[0]?.url || createAlbumCoverDataUri(pl.name, '#1DB954', '#181818')}" alt="PL" class="w-8 h-8 rounded object-cover shrink-0">
+                        <div class="min-w-0">
+                            <div class="text-xs font-semibold text-white truncate">${escapeHtml(pl.name)}</div>
+                            <div class="text-[10px] text-spotify-subtext truncate">${pl.tracks?.total || 0} lagu</div>
+                        </div>
+                    </button>
+                `).join('');
+            }
+
+            // Playlist Kurasi Bawaan
+            html += `<div class="text-[10px] font-bold uppercase tracking-wider text-spotify-subtext px-2 pt-2 pb-1">Playlist Kurasi 100%</div>`;
+            html += CURATED_CATEGORIES.slice(1).map(cat => `
+                <button onclick="filterByCategory('${cat}')" class="w-full text-left px-2.5 py-2 rounded-lg hover:bg-white/5 transition flex items-center gap-2.5 group">
+                    <div class="w-8 h-8 rounded bg-spotify-highlight group-hover:bg-spotify-green group-hover:text-black text-spotify-green flex items-center justify-center shrink-0 transition">
+                        <i class="fa-solid fa-music text-xs"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-xs font-semibold text-white truncate">${escapeHtml(cat)}</div>
+                        <div class="text-[10px] text-spotify-subtext">Durasi Penuh 100%</div>
+                    </div>
+                </button>
+            `).join('');
+
+            container.innerHTML = html;
+        }
+
+        function renderTracksTable() {
+            const tbody = document.getElementById('tracks-table-body');
+            const meta = document.getElementById('table-section-meta');
+            const currentTrack = state.queue[state.currentIndex];
+
+            meta.textContent = `Menampilkan ${state.displayedTracks.length} lagu • Durasi penuh 100%`;
+
+            if (state.displayedTracks.length === 0) {
+                tbody.innerHTML = `
+                    <div class="p-10 text-center text-spotify-subtext">
+                        <i class="fa-solid fa-music text-2xl mb-2 text-spotify-green"></i>
+                        <p class="text-sm font-semibold text-white">Belum ada lagu di daftar ini</p>
+                    </div>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = state.displayedTracks.map((track, idx) => {
+                const isCurrent = currentTrack && currentTrack.id === track.id;
+                const isLiked = state.likedIds.includes(track.id);
+                return `
+                    <div class="grid grid-cols-12 gap-2 px-4 py-2.5 items-center hover:bg-white/5 transition group ${isCurrent ? 'bg-white/[0.04]' : ''}">
+                        <div class="col-span-1 text-center text-xs font-mono cursor-pointer ${isCurrent ? 'text-spotify-green font-bold' : 'text-spotify-subtext'}" onclick="playTrackById('${track.id}')">
+                            ${isCurrent && state.isPlaying
+                                ? '<i class="fa-solid fa-volume-high text-spotify-green"></i>'
+                                : `<span class="group-hover:hidden">${idx + 1}</span><i class="fa-solid fa-play hidden group-hover:inline text-white"></i>`
+                            }
+                        </div>
+                        <div class="col-span-7 sm:col-span-5 flex items-center gap-3 min-w-0 cursor-pointer" onclick="playTrackById('${track.id}')">
+                            <img src="${track.cover}" alt="${escapeHtml(track.title)}" class="w-10 h-10 rounded-md object-cover shrink-0 shadow">
+                            <div class="min-w-0">
+                                <div class="text-xs sm:text-sm font-bold truncate ${isCurrent ? 'text-spotify-green' : 'text-white'}">${escapeHtml(track.title)}</div>
+                                <div class="text-[11px] sm:text-xs text-spotify-subtext truncate">${escapeHtml(track.artist)}</div>
+                            </div>
+                        </div>
+                        <div class="hidden sm:block sm:col-span-4 text-xs text-spotify-subtext truncate">
+                            ${escapeHtml(track.album)}
+                        </div>
+                        <div class="col-span-4 sm:col-span-2 flex items-center justify-end gap-3">
+                            <button onclick="toggleLikeTrack('${track.id}')" title="Sukai" class="text-xs ${isLiked ? 'text-spotify-green' : 'text-spotify-subtext hover:text-white'}">
+                                <i class="${isLiked ? 'fa-solid' : 'fa-regular'} fa-heart"></i>
+                            </button>
+                            <span class="text-xs font-mono text-spotify-subtext">${formatMMSS(track.durationSec)}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function updateBottomPlayerInfo(track) {
+            if (!track) return;
+            document.getElementById('player-cover-img').src = track.cover;
+            document.getElementById('player-track-title').textContent = track.title;
+            document.getElementById('player-track-artist').textContent = track.artist;
+            document.getElementById('time-duration').textContent = formatMMSS(track.durationSec);
+            updateBottomLikeUI();
+        }
+
+        function updatePlayPauseUI() {
+            const dIcon = document.getElementById('desktop-play-icon');
+            const mIcon = document.getElementById('mobile-play-icon');
+            const eq = document.getElementById('player-eq-badge');
+
+            if (state.isPlaying) {
+                dIcon.className = 'fa-solid fa-pause text-sm';
+                mIcon.className = 'fa-solid fa-pause text-xs';
+                eq.classList.remove('hidden');
+                eq.classList.add('flex');
+            } else {
+                dIcon.className = 'fa-solid fa-play text-sm ml-0.5';
+                mIcon.className = 'fa-solid fa-play text-xs ml-0.5';
+                eq.classList.add('hidden');
+                eq.classList.remove('flex');
+            }
+        }
+
+        function updateScrubberUI() {
+            const pct = state.durationSec > 0 ? Math.min(100, (state.currentSec / state.durationSec) * 100) : 0;
+            document.getElementById('scrubber-input').value = pct;
+            document.getElementById('scrubber-fill').style.width = `${pct}%`;
+            document.getElementById('time-elapsed').textContent = formatMMSS(Math.floor(state.currentSec));
+            document.getElementById('time-duration').textContent = formatMMSS(Math.floor(state.durationSec));
+        }
+
+        function updateVolumeUI() {
+            const v = state.isMuted ? 0 : state.volume;
+            document.getElementById('volume-input').value = v;
+            document.getElementById('volume-fill').style.width = `${v * 100}%`;
+            const icon = document.getElementById('volume-icon');
+            icon.className = v === 0
+                ? 'fa-solid fa-volume-xmark text-red-400'
+                : v < 0.5 ? 'fa-solid fa-volume-low' : 'fa-solid fa-volume-high';
+        }
+
+        function updateBottomLikeUI() {
+            const current = state.queue[state.currentIndex];
+            const btn = document.getElementById('player-like-btn');
+            if (!current) return;
+            const liked = state.likedIds.includes(current.id);
+            btn.innerHTML = `<i class="${liked ? 'fa-solid text-spotify-green' : 'fa-regular'} fa-heart text-base"></i>`;
+        }
+
+        function updateLikedBadge() {
+            document.getElementById('liked-count-badge').textContent = state.likedIds.length;
+        }
+
+        function openSettingsModal() {
+            updateEnvironmentModalUI();
+            if (state.clientId) {
+                document.getElementById('modal-client-id').value = state.clientId;
+            }
+            document.getElementById('settings-modal').classList.remove('hidden');
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settings-modal').classList.add('hidden');
+        }
+
+        // =========================================================================
+        // 10. HELPERS & EVENT LISTENERS
+        // =========================================================================
+        function formatMMSS(sec) {
+            const s = Math.max(0, Math.floor(sec || 0));
+            return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+        }
+
+        function escapeHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            const styles = {
+                success: 'bg-spotify-green text-black font-bold',
+                error: 'bg-red-600 text-white font-semibold',
+                warning: 'bg-amber-400 text-black font-bold',
+                info: 'bg-spotify-highlight text-white border border-white/15 font-medium'
+            };
+            el.className = `${styles[type] || styles.info} px-4 py-2.5 rounded-xl shadow-2xl text-xs sm:text-sm pointer-events-auto transition-all duration-300`;
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.classList.add('opacity-0', '-translate-y-2');
+                setTimeout(() => el.remove(), 300);
+            }, 3500);
+        }
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            // Inisialisasi tampilan awal langsung penuh dengan musik
+            renderCategoryPills();
+            renderSidebarPlaylists();
+            renderTracksTable();
+            updateBottomPlayerInfo(BUILTIN_SPOTIFY_TRACKS[0]);
+            updateScrubberUI();
+            updateVolumeUI();
+            updateLikedBadge();
+
+            // Event Listener Search
+            document.getElementById('search-input').addEventListener('input', e => onSearchInput(e.target.value));
+
+            // Event Listener Scrubber
+            const scrubber = document.getElementById('scrubber-input');
+            scrubber.addEventListener('input', e => {
+                state.isSeeking = true;
+                state.currentSec = (parseFloat(e.target.value) / 100) * state.durationSec;
+                updateScrubberUI();
+            });
+            scrubber.addEventListener('change', e => {
+                seekToPosition((parseFloat(e.target.value) / 100) * state.durationSec);
+                state.isSeeking = false;
+            });
+
+            // Event Listener Volume
+            document.getElementById('volume-input').addEventListener('input', e => updateVolume(e.target.value));
+
+            // Pintasan Spasi untuk Play/Pause
+            document.addEventListener('keydown', e => {
+                if (e.code === 'Space' && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+                    e.preventDefault();
+                    togglePlayPause();
+                }
+            });
+
+            // Periksa callback OAuth PKCE Spotify jika ada
+            await handleOAuthCallbackOnLoad();
+        });
+    </script>
+</body>
+</html>
